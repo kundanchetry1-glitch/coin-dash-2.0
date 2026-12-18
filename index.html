@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#122746">
+<title>COIN DASH 2.0 — Endless Runner</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1728;color:#fff;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:16px}
+main{width:min(100%,760px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+h1{font-size:clamp(23px,6vw,36px);margin:0;letter-spacing:2px}.sub{opacity:.7;font-size:12px}
+.stats{display:flex;justify-content:space-between;gap:8px;margin:10px 0}
+.stat{background:#1a2a43;border:1px solid #31435d;border-radius:12px;padding:9px 12px;flex:1}
+.stat small{display:block;opacity:.7}.stat b{font-size:20px}
+.game{position:relative;border-radius:16px;overflow:hidden;background:#152c4c;border:1px solid #40516a}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation}
+.overlay{position:absolute;inset:0;background:#10223bef;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;gap:12px}
+.overlay h2{font-size:clamp(30px,8vw,48px);margin:0}.overlay p{margin:0;opacity:.85}
+button{border:0;border-radius:12px;padding:12px 17px;font-weight:800;font-size:15px;cursor:pointer}
+.primary{background:#20c18b;color:#06251c}.secondary{background:#263b59;color:white;border:1px solid #52647e}
+.controls{display:flex;gap:9px;margin-top:10px}.controls button{flex:1}
+.panel{margin-top:13px;padding:13px;background:#17263d;border:1px solid #31435d;border-radius:13px}
+.characters{display:flex;gap:8px;margin-top:8px}
+.characters button{flex:1;background:#263b59;color:#fff;border:2px solid transparent}
+.characters button.selected{border-color:#20c18b}
+#message{text-align:center;min-height:24px;margin:12px 0;opacity:.85}
+footer{text-align:center;font-size:12px;opacity:.6;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><div class="sub">YOUR NEXT HIGH SCORE STARTS HERE</div><h1>🪙 COIN DASH 2.0</h1></div>
+ <div style="text-align:right"><div class="sub">BEST SCORE</div><b id="best">0</b></div>
+</header>
+<div class="stats">
+ <div class="stat"><small>SCORE</small><b id="score">0</b></div>
+ <div class="stat"><small>COINS</small><b id="coins">0 🪙</b></div>
+</div>
+<div class="game">
+ <canvas id="game" width="800" height="360" aria-label="Endless runner game"></canvas>
+ <div id="home" class="overlay">
+  <div style="font-size:48px">🏃</div><h2>COIN DASH</h2>
+  <p>RUN • JUMP • COLLECT</p>
+  <button class="primary" id="play">▶ PLAY GAME</button>
+  <p>Choose your runner below, then start!</p>
+ </div>
+ <div id="gameover" class="overlay" hidden>
+  <h2>GAME OVER</h2><p>Your score: <b id="finalscore">0</b></p>
+  <button class="primary" id="again">↻ PLAY AGAIN</button>
+ </div>
+ <div id="paused" class="overlay" hidden>
+  <h2>PAUSED</h2><button class="primary" id="resume">▶ RESUME</button>
+ </div>
+</div>
+<div class="controls">
+ <button class="primary" id="jump" aria-label="Jump">⬆ JUMP</button>
+ <button class="secondary" id="pause">Ⅱ PAUSE</button>
+ <button class="secondary" id="sound">🔊 SOUND</button>
+</div>
+<div class="panel">
+ <b>🎭 CHOOSE YOUR RUNNER</b>
+ <div class="characters">
+  <button class="selected" data-char="🏃">🏃<br><small>Runner</small></button>
+  <button data-char="🥷">🥷<br><small>Ninja</small></button>
+  <button data-char="🤖">🤖<br><small>Robot</small></button>
+ </div>
+</div>
+<div id="message">Tap PLAY, then jump over obstacles and collect coins!</div>
+<footer>COIN DASH 2.0 · Made for fun</footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
+let mode='home',score=0,coins=0,best=0,speed=5,tick=0,last=0,player=null,obstacles=[],tokens=[],runner='🏃',soundOn=true,audio=null,raf=0;
+try{best=Number(localStorage.getItem('coindash_best')||0)}catch(e){}
+$('best').textContent=best;
+function beep(freq=550){if(!soundOn)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),g=audio.createGain();o.connect(g);g.connect(audio.destination);o.frequency.value=freq;g.gain.value=.045;o.start();g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);o.stop(audio.currentTime+.13)}catch(e){}}
+function draw(){
+ let bg=ctx.createLinearGradient(0,0,0,360);bg.addColorStop(0,'#122746');bg.addColorStop(1,'#426c7b');ctx.fillStyle=bg;ctx.fillRect(0,0,800,360);
+ ctx.fillStyle='#ffdc89';ctx.beginPath();ctx.arc(680,65,27,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<8;i++){ctx.fillStyle='rgba(255,255,255,.2)';ctx.beginPath();ctx.arc((i*119+800-(tick*2%950))%850,50+(i%4)*25,2,0,Math.PI*2);ctx.fill()}
+ ctx.fillStyle='#263e3b';ctx.fillRect(0,294,800,66);ctx.fillStyle='#9bb99a';ctx.fillRect(0,294,800,5);
+ ctx.strokeStyle='#a4bca1';ctx.lineWidth=2;ctx.setLineDash([18,18]);ctx.lineDashOffset=-tick*speed;ctx.beginPath();ctx.moveTo(0,330);ctx.lineTo(800,330);ctx.stroke();ctx.setLineDash([]);
+ obstacles.forEach(o=>{ctx.fillStyle='#ef7957';ctx.fillRect(o.x,o.y,o.w,o.h);ctx.fillStyle='#ffc68e';ctx.fillRect(o.x+5,o.y+5,o.w-10,7)});
+ tokens.forEach(o=>{ctx.fillStyle='#ffce43';ctx.beginPath();ctx.arc(o.x,o.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff1a5';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#895d16';ctx.font='bold 13px sans-serif';ctx.fillText('$',o.x-4,o.y+5)});
+ if(player){ctx.font='42px system-ui';ctx.fillText(runner,player.x-4,player.y+41)}
+}
+function updateUI(){$('score').textContent=Math.floor(score);$('coins').textContent=coins+' 🪙'}
+function start(){
+ cancelAnimationFrame(raf);score=0;coins=0;speed=5;tick=0;last=0;player={x:100,y:250,vy:0,ground:true};obstacles=[];tokens=[];mode='playing';
+ $('home').hidden=true;$('gameover').hidden=true;$('paused').hidden=true;$('pause').textContent='Ⅱ PAUSE';$('message').textContent='Keep running!';updateUI();beep(650);raf=requestAnimationFrame(loop)
+}
+function jump(){if(mode==='home'||mode==='over'){start();return}if(mode!=='playing'||!player)return;if(player.ground){player.vy=-13.8;player.ground=false;beep(460)}}
+function loop(t){
+ if(mode!=='playing')return;let dt=Math.min((t-last||16.67)/16.67,2);last=t;tick+=dt;speed=Math.min(5+score/180,12);
+ player.vy+=.68*dt;player.y+=player.vy*dt;if(player.y>=250){player.y=250;player.vy=0;player.ground=true}
+ if(tick>65+Math.random()*35){obstacles.push({x:820,y:254,w:32+Math.random()*15,h:40});tick=0}
+ if(Math.random()<.014*dt)tokens.push({x:820,y:175+Math.random()*50});
+ obstacles.forEach(o=>o.x-=speed*dt);tokens.forEach(o=>o.x-=speed*dt);obstacles=obstacles.filter(o=>o.x+o.w>0);
+ for(const o of obstacles){if(player.x+30>o.x+5&&player.x+5<o.x+o.w&&player.y+37>o.y+5){end();return}}
+ tokens=tokens.filter(o=>{if(Math.abs(o.x-117)<25&&Math.abs(o.y-(player.y+20))<28){coins++;beep(850);return false}return o.x>-20});
+ score+=dt*.16;updateUI();draw();raf=requestAnimationFrame(loop)
+}
+function end(){mode='over';cancelAnimationFrame(raf);$('finalscore').textContent=Math.floor(score);if(Math.floor(score)>best){best=Math.floor(score);$('best').textContent=best;try{localStorage.setItem('coindash_best',best)}catch(e){}}$('gameover').hidden=false;$('message').textContent='Great try! Play again to beat your best score.';beep(180);draw()}
+$('play').onclick=start;$('again').onclick=start;$('jump').onclick=jump;
+$('pause').onclick=()=>{if(mode==='playing'){mode='paused';cancelAnimationFrame(raf);$('paused').hidden=false;$('pause').textContent='▶ RESUME'}else if(mode==='paused')resume()};
+function resume(){mode='playing';$('paused').hidden=true;$('pause').textContent='Ⅱ PAUSE';last=0;raf=requestAnimationFrame(loop)}
+$('resume').onclick=resume;
+$('sound').onclick=()=>{soundOn=!soundOn;$('sound').textContent=soundOn?'🔊 SOUND':'🔇 MUTED';if(soundOn)beep()};
+canvas.addEventListener('pointerdown',()=>{if(mode==='playing')jump()});
+document.querySelectorAll('[data-char]').forEach(b=>b.onclick=()=>{runner=b.dataset.char;document.querySelectorAll('[data-char]').forEach(x=>x.classList.toggle('selected',x===b));draw()});
+window.addEventListener('keydown',e=>{if(['Space','ArrowUp','KeyW'].includes(e.code)){e.preventDefault();if(!e.repeat)jump()}});
+draw();
+})();
+</script>
+</body>
+</html>
